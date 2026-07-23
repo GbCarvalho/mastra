@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { ChatSendArgs, RunningContextValue } from '../chat/chat-context';
 import { ChatProvider } from '../chat/chat-provider';
 import { Thread } from '../thread';
 import { memoryDisabled, memoryEnabled, v2Agent } from './fixtures/agent';
@@ -103,9 +104,13 @@ const Wrapper = ({ children, threadId = 'thread-1' }: { children: ReactNode; thr
 
 const renderThreadTree = (
   initialMessages: MastraDBMessage[],
-  options: { hasModelList?: boolean; threadId?: string } = {},
+  options: {
+    hasModelList?: boolean;
+    threadId?: string;
+    composer?: (send: (args: ChatSendArgs) => void, running: RunningContextValue) => ReactNode;
+  } = {},
 ) => {
-  const { hasModelList = true, threadId = 'thread-1' } = options;
+  const { hasModelList = true, threadId = 'thread-1', composer } = options;
 
   return (
     <Wrapper threadId={threadId}>
@@ -118,7 +123,13 @@ const renderThreadTree = (
           supportsMemory={true}
           settings={{ modelSettings: { chatWithLegacyStream: false } }}
         >
-          <Thread agentId="agent-1" agentName="Helper" threadId={threadId} hasModelList={hasModelList} />
+          <Thread
+            agentId="agent-1"
+            agentName="Helper"
+            threadId={threadId}
+            hasModelList={hasModelList}
+            composer={composer}
+          />
         </ChatProvider>
       </ThreadInputProvider>
     </Wrapper>
@@ -595,6 +606,93 @@ describe('Thread', () => {
     await act(async () => {
       resolveStream?.();
       await new Promise(resolve => setTimeout(resolve, 50));
+    });
+  });
+
+  describe('when a composer slot is provided', () => {
+    it('renders the slot instead of the built-in composer and forwards the real send handler from context', async () => {
+      const captured: Captured[] = [];
+      server.use(
+        ...baseHandlers(),
+        http.post(`${BASE_URL}/api/agents/agent-1/stream`, async ({ request }) => {
+          captured.push({ url: request.url, body: await captureBody(request) });
+          return sseResponse();
+        }),
+      );
+
+      await act(async () => {
+        renderThread([], {
+          composer: send => (
+            <button type="button" data-testid="custom-composer-send" onClick={() => send({ message: 'from slot' })}>
+              Send from slot
+            </button>
+          ),
+        });
+      });
+
+      // Built-in composer is replaced: its textarea placeholder is gone.
+      expect(screen.queryByPlaceholderText('Enter your message...')).toBeFalsy();
+      expect(screen.getByTestId('custom-composer-send')).toBeTruthy();
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('custom-composer-send'));
+        await new Promise(resolve => setTimeout(resolve, 80));
+      });
+
+      // The slot's send reaches the same streaming endpoint the built-in composer uses.
+      expect(captured).toHaveLength(1);
+      expect(JSON.stringify(captured[0].body.messages ?? [])).toContain('from slot');
+    });
+
+    it('forwards the live running state to the slot when a run is in flight', async () => {
+      let resolveStream: (() => void) | null = null;
+      const blockedStream = () =>
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            resolveStream = () => controller.close();
+          },
+        });
+
+      server.use(
+        ...baseHandlers(),
+        http.post(
+          `${BASE_URL}/api/agents/agent-1/stream`,
+          () => new HttpResponse(blockedStream(), { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+        ),
+      );
+
+      await act(async () => {
+        renderThread([], {
+          composer: (send, running) => (
+            <div>
+              <span data-testid="slot-running-label">{running.isRunning ? 'running' : 'idle'}</span>
+              <button type="button" data-testid="slot-send" onClick={() => send({ message: 'spin up run' })}>
+                fire
+              </button>
+            </div>
+          ),
+        });
+      });
+
+      expect(screen.getByTestId('slot-running-label').textContent).toBe('idle');
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('slot-send'));
+        await new Promise(resolve => setTimeout(resolve, 50));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('slot-running-label').textContent).toBe('running');
+      });
+
+      await act(async () => {
+        resolveStream?.();
+        await new Promise(resolve => setTimeout(resolve, 50));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('slot-running-label').textContent).toBe('idle');
+      });
     });
   });
 });
