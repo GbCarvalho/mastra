@@ -2,6 +2,7 @@ import type { StorageThreadType } from '@mastra/core/memory';
 import { Button } from '@mastra/playground-ui/components/Button';
 import { EmptyState } from '@mastra/playground-ui/components/EmptyState';
 import { Skeleton } from '@mastra/playground-ui/components/Skeleton';
+import { Tab, TabContent, TabList, Tabs } from '@mastra/playground-ui/components/Tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@mastra/playground-ui/components/Tooltip';
 import { Txt } from '@mastra/playground-ui/components/Txt';
 import { MemoryIcon } from '@mastra/playground-ui/icons/MemoryIcon';
@@ -11,6 +12,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { AgentCapabilitiesFooter } from './agent-capabilities-footer';
 import { AgentMemory } from './agent-memory';
+import { CompareSessionsList } from './compare-sidebar';
 import { MemoryDetailView } from './memory-detail-view';
 import { useMemoryFeatureFlags } from './use-memory-feature-flags';
 import { useMemorySidebarTab } from './use-memory-sidebar-tab';
@@ -92,12 +94,10 @@ function MemorySidebarBody({ agentId, threadId, threads, onDelete }: MemorySideb
   const hasMemory = Boolean(memory?.result);
   const memoryType = memory?.memoryType;
 
-  const { selectedTab, handleTabChange } = useMemorySidebarTab();
+  const { selectedTab, handleTabChange, showMemory, toggleMemory } = useMemorySidebarTab();
   const { isPanelOpen } = useMemoryTimeline();
   const { streamProgress } = useObservationalMemoryContext();
   const { lastMessages, semanticRecallOn, workingMemoryOn, observationalOn } = useMemoryFeatureFlags(agentId);
-
-  const showMemory = selectedTab === 'memory';
   const memoryCardShellRef = useRef<HTMLDivElement>(null);
   const memoryCardButtonRef = useRef<HTMLButtonElement>(null);
   const [collapsedCardSize, setCollapsedCardSize] = useState({ height: 0, offset: 0 });
@@ -167,150 +167,168 @@ function MemorySidebarBody({ agentId, threadId, threads, onDelete }: MemorySideb
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
-      <div className="relative min-h-0 flex-1 overflow-hidden">
-        <div
-          aria-hidden={showMemory && hasMemory}
-          inert={showMemory && hasMemory ? true : undefined}
-          data-testid="memory-sidebar-thread-layer"
-          className={cn(
-            'memory-sidebar-thread-layer absolute inset-0 flex min-h-0 flex-col overflow-hidden',
-            showMemory && hasMemory ? 'pointer-events-none opacity-0' : 'opacity-100',
-          )}
-        >
-          <div
-            className="min-h-0 flex-1 overflow-hidden"
-            style={{ paddingBottom: hasMemory ? collapsedCardSize.offset || undefined : undefined }}
-          >
-            {hasMemory ? (
-              <ChatThreads
-                resourceId={agentId}
-                resourceType="agent"
-                threads={threads}
-                threadId={threadId}
-                onDelete={onDelete}
-                embedded
-              />
-            ) : (
-              <EmptyState
-                iconSlot={null}
-                titleSlot="Memory not enabled"
-                descriptionSlot="Conversations are only saved as threads when the agent has memory configured."
-                actionSlot={
-                  <Button
-                    as="a"
-                    href="https://mastra.ai/docs/memory/overview"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    variant="outline"
-                  >
-                    View documentation
-                  </Button>
-                }
-              />
-            )}
-          </div>
-        </div>
+      <Tabs
+        value={selectedTab}
+        onValueChange={handleTabChange}
+        defaultTab="threads"
+        className="flex h-full min-h-0 flex-col overflow-hidden"
+      >
+        <TabList variant="pill-ghost" className="shrink-0 px-3 pt-2">
+          <Tab value="threads">Chats</Tab>
+          <Tab value="compare">Compare</Tab>
+        </TabList>
 
-        {hasMemory ? (
-          <div
-            ref={memoryCardShellRef}
-            data-testid="memory-sidebar-overlay"
-            className={cn(
-              'memory-sidebar-overlay absolute inset-x-0 bottom-0 z-10 box-border flex min-h-0 flex-col overflow-hidden border',
-              showMemory
-                ? 'm-0 rounded-none border-transparent bg-surface3 shadow-none'
-                : 'm-1 rounded-xl border-border1/40 bg-surface4 hover:bg-surface5 active:bg-surface4',
-            )}
-            style={{ height: showMemory ? '100%' : collapsedCardSize.height || undefined }}
-          >
-            <button
-              ref={memoryCardButtonRef}
-              type="button"
-              onClick={() => handleTabChange(showMemory ? 'threads' : 'memory')}
-              aria-pressed={showMemory}
-              data-testid="memory-sidebar-card"
-              className="group/memory-card w-full shrink-0 cursor-pointer bg-transparent px-3 py-2.5 text-left"
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          <TabContent value="threads" className="absolute inset-0 flex flex-col overflow-hidden py-0">
+            <div
+              aria-hidden={showMemory && hasMemory}
+              inert={showMemory && hasMemory ? true : undefined}
+              data-testid="memory-sidebar-thread-layer"
+              className={cn(
+                'memory-sidebar-thread-layer absolute inset-0 flex min-h-0 flex-col overflow-hidden',
+                showMemory && hasMemory ? 'pointer-events-none opacity-0' : 'opacity-100',
+              )}
             >
-              <span className="flex items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-1.5 text-neutral6">
-                  <MemoryIcon className="h-4 w-4 shrink-0" />
-                  <Txt as="span" variant="ui-sm" className="font-medium">
-                    Memory
-                  </Txt>
-                </span>
-                {showMemory ? (
-                  <ChevronDown className="h-4 w-4 shrink-0 text-neutral3" />
+              <div
+                className="min-h-0 flex-1 overflow-hidden"
+                style={{ paddingBottom: hasMemory ? collapsedCardSize.offset || undefined : undefined }}
+              >
+                {selectedTab === 'threads' && hasMemory ? (
+                  <ChatThreads
+                    resourceId={agentId}
+                    resourceType="agent"
+                    threads={threads}
+                    threadId={threadId}
+                    onDelete={onDelete}
+                    embedded
+                  />
                 ) : (
-                  <ChevronUp className="h-4 w-4 shrink-0 text-neutral3" />
+                  <EmptyState
+                    iconSlot={null}
+                    titleSlot="Memory not enabled"
+                    descriptionSlot="Conversations are only saved as threads when the agent has memory configured."
+                    actionSlot={
+                      <Button
+                        as="a"
+                        href="https://mastra.ai/docs/memory/overview"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        variant="outline"
+                      >
+                        View documentation
+                      </Button>
+                    }
+                  />
                 )}
-              </span>
+              </div>
+            </div>
+          </TabContent>
 
-              {!showMemory ? (
-                <TooltipProvider delay={150} timeout={400}>
-                  {/* Memory setup at a glance: filled badge = on, faded = off */}
-                  <span data-testid="memory-config-badges" className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <ConfigBadge
-                      icon={MessageSquare}
-                      tooltip={
-                        lastMessages !== undefined
-                          ? `Keeps the last ${lastMessages} messages in context`
-                          : 'Recent message history is off'
-                      }
-                      enabled={lastMessages !== undefined}
-                      value={lastMessages}
-                    />
-                    <ConfigBadge
-                      icon={Search}
-                      tooltip={
-                        semanticRecallOn
-                          ? 'Semantic recall is on - retrieves relevant past messages'
-                          : 'Semantic recall is off'
-                      }
-                      enabled={semanticRecallOn}
-                    />
-                    <ConfigBadge
-                      icon={NotebookPen}
-                      tooltip={
-                        workingMemoryOn
-                          ? 'Working memory is on - persists notes across the conversation'
-                          : 'Working memory is off'
-                      }
-                      enabled={workingMemoryOn}
-                    />
-                    <ConfigBadge
-                      icon={Eye}
-                      tooltip={
-                        observationalOn
-                          ? 'Observational memory is on - learns from the conversation'
-                          : 'Observational memory is off'
-                      }
-                      enabled={observationalOn}
+          <TabContent value="compare" className="absolute inset-0 flex flex-col overflow-hidden py-0">
+            <CompareSessionsList agentId={agentId} />
+          </TabContent>
+
+          {hasMemory ? (
+            <div
+              ref={memoryCardShellRef}
+              data-testid="memory-sidebar-overlay"
+              className={cn(
+                'memory-sidebar-overlay absolute inset-x-0 bottom-0 z-10 box-border flex min-h-0 flex-col overflow-hidden border',
+                showMemory
+                  ? 'm-0 rounded-none border-transparent bg-surface3 shadow-none'
+                  : 'm-1 rounded-xl border-border1/40 bg-surface4 hover:bg-surface5 active:bg-surface4',
+              )}
+              style={{ height: showMemory ? '100%' : collapsedCardSize.height || undefined }}
+            >
+              <button
+                ref={memoryCardButtonRef}
+                type="button"
+                onClick={toggleMemory}
+                aria-pressed={showMemory}
+                data-testid="memory-sidebar-card"
+                className="group/memory-card w-full shrink-0 cursor-pointer bg-transparent px-3 py-2.5 text-left"
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-1.5 text-neutral6">
+                    <MemoryIcon className="h-4 w-4 shrink-0" />
+                    <Txt as="span" variant="ui-sm" className="font-medium">
+                      Memory
+                    </Txt>
+                  </span>
+                  {showMemory ? (
+                    <ChevronDown className="h-4 w-4 shrink-0 text-neutral3" />
+                  ) : (
+                    <ChevronUp className="h-4 w-4 shrink-0 text-neutral3" />
+                  )}
+                </span>
+
+                {!showMemory ? (
+                  <TooltipProvider delay={150} timeout={400}>
+                    {/* Memory setup at a glance: filled badge = on, faded = off */}
+                    <span data-testid="memory-config-badges" className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <ConfigBadge
+                        icon={MessageSquare}
+                        tooltip={
+                          lastMessages !== undefined
+                            ? `Keeps the last ${lastMessages} messages in context`
+                            : 'Recent message history is off'
+                        }
+                        enabled={lastMessages !== undefined}
+                        value={lastMessages}
+                      />
+                      <ConfigBadge
+                        icon={Search}
+                        tooltip={
+                          semanticRecallOn
+                            ? 'Semantic recall is on - retrieves relevant past messages'
+                            : 'Semantic recall is off'
+                        }
+                        enabled={semanticRecallOn}
+                      />
+                      <ConfigBadge
+                        icon={NotebookPen}
+                        tooltip={
+                          workingMemoryOn
+                            ? 'Working memory is on - persists notes across the conversation'
+                            : 'Working memory is off'
+                        }
+                        enabled={workingMemoryOn}
+                      />
+                      <ConfigBadge
+                        icon={Eye}
+                        tooltip={
+                          observationalOn
+                            ? 'Observational memory is on - learns from the conversation'
+                            : 'Observational memory is off'
+                        }
+                        enabled={observationalOn}
+                      />
+                    </span>
+                  </TooltipProvider>
+                ) : null}
+
+                {observationPercent !== undefined ? (
+                  <span className="mt-2 block h-1 w-full overflow-hidden rounded-full bg-surface5">
+                    <span
+                      className={cn(
+                        'block h-full rounded-full transition-all duration-normal',
+                        barColor(observationPercent),
+                      )}
+                      style={{ width: `${observationPercent}%` }}
                     />
                   </span>
-                </TooltipProvider>
-              ) : null}
+                ) : null}
+              </button>
 
-              {observationPercent !== undefined ? (
-                <span className="mt-2 block h-1 w-full overflow-hidden rounded-full bg-surface5">
-                  <span
-                    className={cn(
-                      'block h-full rounded-full transition-all duration-normal',
-                      barColor(observationPercent),
-                    )}
-                    style={{ width: `${observationPercent}%` }}
-                  />
-                </span>
-              ) : null}
-            </button>
-
-            {showMemory && (
-              <div className="memory-card-content min-h-0 flex-1 overflow-y-auto border-t border-border1">
-                <AgentMemory agentId={agentId} threadId={threadId} memoryType={memoryType} />
-              </div>
-            )}
-          </div>
-        ) : null}
-      </div>
+              {showMemory && (
+                <div className="memory-card-content min-h-0 flex-1 overflow-y-auto border-t border-border1">
+                  <AgentMemory agentId={agentId} threadId={threadId} memoryType={memoryType} />
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </Tabs>
 
       <AgentCapabilitiesFooter agentId={agentId} />
     </div>

@@ -57,9 +57,9 @@ export const AgentChat = ({
   // Stable empty array per thread: stays the same reference across re-renders
   // (preventing useChat from wiping streamed messages), but changes when threadId
   // changes (allowing useChat to reset when switching threads).
-  const emptyMessagesRef = useRef<{ threadId: string; messages: never[] }>({ threadId, messages: [] });
+  const emptyMessagesRef = useRef<{ threadId: string; messages: never[] }>({ threadId: threadId ?? '', messages: [] });
   if (emptyMessagesRef.current.threadId !== threadId) {
-    emptyMessagesRef.current = { threadId, messages: [] };
+    emptyMessagesRef.current = { threadId: threadId ?? '', messages: [] };
   }
 
   const messages = data?.messages ?? emptyMessagesRef.current.messages;

@@ -7,6 +7,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { AgentSidebar } from '@/domains/agents/agent-sidebar';
 import { AgentChat } from '@/domains/agents/components/agent-chat';
 import { AgentChatShell } from '@/domains/agents/components/agent-chat-shell';
+import { AgentCompareView } from '@/domains/agents/components/agent-compare/agent-compare-view';
 import {
   AgentSidebarLoadingSkeleton,
   AgentViewLoadingSkeleton,
@@ -25,6 +26,7 @@ import { MemoryTimelineProvider } from '@/domains/agents/context/memory-timeline
 import { useAgent } from '@/domains/agents/hooks/use-agent';
 import { buildAgentDefaultSettings } from '@/domains/agents/utils/agent-default-settings';
 import { ThreadInputProvider } from '@/domains/conversation/context/ThreadInputContext';
+import { useCompareSessionThreads } from '@/domains/memory/hooks/use-compare-sessions';
 import { useMemory, useThreads } from '@/domains/memory/hooks/use-memory';
 import { SchemaRequestContextProvider } from '@/domains/request-context/context/schema-request-context';
 
@@ -35,19 +37,41 @@ const supportsViewTransitions = typeof document !== 'undefined' && 'startViewTra
 
 function Agent({ view = 'chat' }: { view?: 'chat' | 'settings' }) {
   const { agentId, threadId } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data: agent, isLoading: isAgentLoading, error } = useAgent(agentId!);
   const { data: memory } = useMemory(agentId!);
   const navigate = useNavigate();
   const isSettingsView = view === 'settings';
   const isNewThread = threadId === 'new';
+  const isCompareMode = searchParams.get('mode') === 'compare';
+
+  // Compare mode: read or generate a session ID; leave strips the query params
+  const sessionParam = searchParams.get('session');
+  const compareSessionId = useMemo(() => sessionParam || uuid(), [sessionParam]);
+
+  // Parse thread IDs from the ?threads query param (comma-separated)
+  const threadsParam = searchParams.get('threads');
+  const urlThreadIds = useMemo(() => {
+    if (!threadsParam) return undefined;
+    return threadsParam.split(',').filter(Boolean);
+  }, [threadsParam]);
+
+  const prefillThreadId = searchParams.get('prefill');
+
+  // When session is in URL but no explicit thread IDs, load from memory
+  const hasMemory = Boolean(memory?.result);
+  const { data: storedCompareThreadIds } = useCompareSessionThreads(
+    agentId!,
+    compareSessionId,
+    isCompareMode && !urlThreadIds && hasMemory,
+  );
+
+  const compareThreadIds = urlThreadIds ?? storedCompareThreadIds ?? (prefillThreadId ? [prefillThreadId] : undefined);
 
   // Generate a stable thread ID for new threads. Regenerate when threadId
   // changes (e.g., clicking "New Chat" navigates back to /chat/new).
   // eslint-disable-next-line react-hooks/exhaustive-deps -- threadId is intentional: we need a new UUID per thread
   const newThreadId = useMemo(() => uuid(), [threadId]);
-
-  const hasMemory = Boolean(memory?.result);
 
   const {
     data: threads,
@@ -116,6 +140,17 @@ function Agent({ view = 'chat' }: { view?: 'chat' | 'settings' }) {
     }
   };
 
+  const handleLeaveCompare = () => {
+    const newParams = new URLSearchParams(searchParams);
+    newParams.delete('mode');
+    newParams.delete('session');
+    newParams.delete('threads');
+    newParams.delete('prefill');
+    setSearchParams(newParams, { replace: true });
+  };
+
+  const viewKey = isCompareMode ? `compare-${compareSessionId}` : view;
+
   return (
     <AgentSettingsProvider agentId={agentId!} defaultSettings={defaultSettings}>
       <SchemaRequestContextProvider>
@@ -145,7 +180,7 @@ function Agent({ view = 'chat' }: { view?: 'chat' | 'settings' }) {
                         browserOverlay={<BrowserViewPanel />}
                       >
                         <div
-                          key={view}
+                          key={viewKey}
                           className={
                             supportsViewTransitions
                               ? 'min-h-0 overflow-hidden'
@@ -154,6 +189,17 @@ function Agent({ view = 'chat' }: { view?: 'chat' | 'settings' }) {
                         >
                           {isSettingsView ? (
                             <AgentSettingsView agentId={agentId!} />
+                          ) : isCompareMode ? (
+                            <AgentCompareView
+                              agentId={agentId!}
+                              agentName={agent?.name}
+                              modelVersion={agent?.modelVersion}
+                              sessionId={compareSessionId}
+                              threadIds={compareThreadIds}
+                              memory={hasMemory}
+                              supportsMemory={agent?.supportsMemory}
+                              onLeaveCompare={handleLeaveCompare}
+                            />
                           ) : (
                             <AgentChat
                               key={actualThreadId!}

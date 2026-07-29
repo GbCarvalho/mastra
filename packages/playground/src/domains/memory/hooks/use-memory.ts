@@ -68,7 +68,7 @@ export const useThreads = ({
     queryFn: async () => {
       if (!isMemoryEnabled) return null;
       const result = await client.listMemoryThreads({ resourceId, agentId, requestContext });
-      return result.threads;
+      return 'threads' in result ? result.threads : result;
     },
     enabled: Boolean(isMemoryEnabled),
     staleTime: 0,
