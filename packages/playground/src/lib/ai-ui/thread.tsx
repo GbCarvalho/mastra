@@ -30,6 +30,7 @@ import { AttachFilePopover } from './attachments/attach-file-popover';
 import { ComposerAttachments as ChatComposerAttachments } from './attachments/attachment';
 import { ComposerAttachmentsProvider, useComposerAttachments } from './attachments/composer-attachments';
 import { useChatMessages, useChatRunning, useChatSend } from './chat/chat-context';
+import type { ChatSendArgs, RunningContextValue } from './chat/chat-context';
 import { useReadAloud } from './chat/use-read-aloud';
 import { BracketOverlay } from './components/bracket-overlay';
 import './thread.css';
@@ -113,6 +114,13 @@ export interface ThreadProps {
    * thread-list refresh here so the page navigates from /new to the real thread URL.
    */
   refreshThreadList?: () => Promise<void> | void;
+  /**
+   * Render-prop replacing the built-in composer. Receives the live `send` and `running`
+   * state from the surrounding `ChatProvider` so a parent can mount a different composer
+   * (or none) without losing the real dispatch path. When omitted the built-in
+   * `AgentComposer` is rendered from context — today's behaviour, unchanged.
+   */
+  composer?: (send: (args: ChatSendArgs) => void, running: RunningContextValue) => React.ReactNode;
 }
 
 export const Thread = ({
@@ -123,6 +131,7 @@ export const Thread = ({
   hideModelSwitcher,
   runOptionsSlot,
   refreshThreadList,
+  composer,
 }: ThreadProps) => {
   const areaRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -208,18 +217,33 @@ export const Thread = ({
 
           <TaskPanel />
 
-          <AgentComposer
-            agentId={agentId}
-            threadId={threadId}
-            hasModelList={hasModelList}
-            hideModelSwitcher={hideModelSwitcher}
-            runOptionsSlot={runOptionsSlot}
-            refreshThreadList={refreshThreadList}
-          />
+          {composer ? (
+            <ThreadComposerSlot slot={composer} />
+          ) : (
+            <AgentComposer
+              agentId={agentId}
+              threadId={threadId}
+              hasModelList={hasModelList}
+              hideModelSwitcher={hideModelSwitcher}
+              runOptionsSlot={runOptionsSlot}
+              refreshThreadList={refreshThreadList}
+            />
+          )}
         </div>
       </MessageScrollerProvider>
     </ComposerAttachmentsProvider>
   );
+};
+
+/**
+ * Mounts the render-prop composer slot inside the surrounding `ChatProvider` so the
+ * parent receives live `send`/`running` context. Kept as its own component so `Thread`
+ * doesn't add a `useChatSend` subscription in the default (built-in composer) path.
+ */
+const ThreadComposerSlot = ({ slot }: { slot: NonNullable<ThreadProps['composer']> }) => {
+  const send = useChatSend();
+  const running = useChatRunning();
+  return <>{slot(send, running)}</>;
 };
 
 export interface ThreadWelcomeProps {

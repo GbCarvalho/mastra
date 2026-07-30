@@ -7,6 +7,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { AgentSidebar } from '@/domains/agents/agent-sidebar';
 import { AgentChat } from '@/domains/agents/components/agent-chat';
 import { AgentChatShell } from '@/domains/agents/components/agent-chat-shell';
+import { AgentCompareView } from '@/domains/agents/components/agent-compare/agent-compare-view';
 import {
   AgentSidebarLoadingSkeleton,
   AgentViewLoadingSkeleton,
@@ -35,12 +36,13 @@ const supportsViewTransitions = typeof document !== 'undefined' && 'startViewTra
 
 function Agent({ view = 'chat' }: { view?: 'chat' | 'settings' }) {
   const { agentId, threadId } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data: agent, isLoading: isAgentLoading, error } = useAgent(agentId!);
   const { data: memory } = useMemory(agentId!);
   const navigate = useNavigate();
   const isSettingsView = view === 'settings';
   const isNewThread = threadId === 'new';
+  const isCompareMode = searchParams.get('mode') === 'compare';
 
   // Generate a stable thread ID for new threads. Regenerate when threadId
   // changes (e.g., clicking "New Chat" navigates back to /chat/new).
@@ -116,6 +118,12 @@ function Agent({ view = 'chat' }: { view?: 'chat' | 'settings' }) {
     }
   };
 
+  const handleLeaveCompare = () => {
+    const newParams = new URLSearchParams(searchParams);
+    newParams.delete('mode');
+    setSearchParams(newParams, { replace: true });
+  };
+
   return (
     <AgentSettingsProvider agentId={agentId!} defaultSettings={defaultSettings}>
       <SchemaRequestContextProvider>
@@ -154,6 +162,8 @@ function Agent({ view = 'chat' }: { view?: 'chat' | 'settings' }) {
                         >
                           {isSettingsView ? (
                             <AgentSettingsView agentId={agentId!} />
+                          ) : isCompareMode ? (
+                            <AgentCompareView agentId={agentId!} onLeaveCompare={handleLeaveCompare} />
                           ) : (
                             <AgentChat
                               key={actualThreadId!}

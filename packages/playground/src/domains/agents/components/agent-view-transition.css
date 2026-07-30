@@ -89,6 +89,56 @@
   }
 }
 
+/* ---------------------------------------------------------------
+ * Compare mode: staggered column entrance + controls slide-in
+ * --------------------------------------------------------------- */
+@keyframes compare-view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.compare-view-enter {
+  animation: compare-view-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes compare-column-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}
+
+.compare-column-enter {
+  animation: compare-column-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes compare-controls-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.compare-controls-enter {
+  animation: compare-controls-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .compare-view-enter,
+  .compare-column-enter,
+  .compare-controls-enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* Memory sidebar overlay: dialog-like expansion without shifting the threads layer */
 .memory-sidebar-overlay {
   transition-property: height, margin, border-radius, border-color, background-color, box-shadow;

@@ -2,8 +2,8 @@ import { Button } from '@mastra/playground-ui/components/Button';
 import { TooltipProvider } from '@mastra/playground-ui/components/Tooltip';
 import { useCopyToClipboard } from '@mastra/playground-ui/hooks/use-copy-to-clipboard';
 import { Icon } from '@mastra/playground-ui/icons/Icon';
-import { Check, Link as LinkIcon, Pencil, SlidersHorizontal, X } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router';
+import { Check, Columns2, Link as LinkIcon, Pencil, SlidersHorizontal, X } from 'lucide-react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { useAgent } from '../hooks/use-agent';
 import { AgentEntityHeader } from './agent-entity-header';
@@ -18,9 +18,12 @@ export interface AgentViewHeaderProps {
 export function AgentViewHeader({ agentId, view }: AgentViewHeaderProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data: agent } = useAgent(agentId);
   const { canCreateAgent } = useCanCreateAgent();
   const { Link: FrameworkLink, paths } = useLinkComponent();
+
+  const isCompareMode = searchParams.get('mode') === 'compare';
 
   const basePath = (window.MASTRA_STUDIO_BASE_PATH ?? '').replace(/\/$/, '');
   const sessionUrl = `${window.location.origin}${basePath}/agents/${encodeURIComponent(agentId)}/session`;
@@ -46,6 +49,17 @@ export function AgentViewHeader({ agentId, view }: AgentViewHeaderProps) {
     void navigate(from ?? `/agents/${agentId}/chat/new`, { viewTransition: true });
   };
 
+  const handleCompareToggle = () => {
+    const newParams = new URLSearchParams(searchParams);
+    if (isCompareMode) {
+      newParams.delete('mode');
+      setSearchParams(newParams, { replace: true });
+    } else {
+      newParams.set('mode', 'compare');
+      setSearchParams(newParams, { replace: true });
+    }
+  };
+
   return (
     <TooltipProvider>
       <div
@@ -56,6 +70,19 @@ export function AgentViewHeader({ agentId, view }: AgentViewHeaderProps) {
           <AgentEntityHeader agentId={agentId} />
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          {view === 'chat' && (
+            <Button
+              variant="default"
+              type="button"
+              onClick={handleCompareToggle}
+              tooltip={isCompareMode ? 'Leave compare mode' : 'Compare models side-by-side'}
+            >
+              <Icon size="sm">
+                <Columns2 />
+              </Icon>
+              {isCompareMode ? 'Exit compare' : 'Compare'}
+            </Button>
+          )}
           {showEditButton && (
             <Button variant="outline" size="sm" as={FrameworkLink} to={editPath}>
               <Icon size="sm">
