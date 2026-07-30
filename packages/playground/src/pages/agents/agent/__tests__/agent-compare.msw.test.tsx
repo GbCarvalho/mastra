@@ -244,7 +244,6 @@ describe('Agent compare mode', () => {
 
       const probe = screen.getByTestId('search-params-probe');
       expect(probe.getAttribute('data-mode')).toBe('');
-      expect(probe.getAttribute('data-session')).toBe('');
     });
   });
 

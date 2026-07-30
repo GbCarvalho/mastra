@@ -6,7 +6,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { http, HttpResponse } from 'msw';
 import type { AnchorHTMLAttributes } from 'react';
 import { forwardRef } from 'react';
-import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readOnlyAuthCapabilities } from '../../__tests__/fixtures/auth';
@@ -109,7 +108,6 @@ function registerMemoryHandlers() {
     http.get(`${BASE_URL}/api/memory/threads/:threadId/working-memory`, () =>
       HttpResponse.json({ workingMemory: null, source: 'thread' }),
     ),
-    http.get(`${BASE_URL}/api/memory/threads`, () => HttpResponse.json({ threads: [] })),
   );
 }
 
@@ -126,22 +124,20 @@ function renderSidebar(threads: StorageThreadType[], hasMemory = true) {
   );
 
   return render(
-    <MemoryRouter>
-      <MastraReactProvider baseUrl={BASE_URL}>
-        <QueryClientProvider client={queryClient}>
-          <LinkComponentProvider Link={StubLink} navigate={() => {}} paths={paths}>
-            <ThreadInputProvider>
-              <WorkingMemoryProvider agentId={AGENT_ID} threadId={THREAD_ID} resourceId={AGENT_ID}>
-                <MemoryTimelineProvider>
-                  <TimelineProbe />
-                  <MemorySidebar agentId={AGENT_ID} threadId={THREAD_ID} threads={threads} onDelete={vi.fn()} />
-                </MemoryTimelineProvider>
-              </WorkingMemoryProvider>
-            </ThreadInputProvider>
-          </LinkComponentProvider>
-        </QueryClientProvider>
-      </MastraReactProvider>
-    </MemoryRouter>,
+    <MastraReactProvider baseUrl={BASE_URL}>
+      <QueryClientProvider client={queryClient}>
+        <LinkComponentProvider Link={StubLink} navigate={() => {}} paths={paths}>
+          <ThreadInputProvider>
+            <WorkingMemoryProvider agentId={AGENT_ID} threadId={THREAD_ID} resourceId={AGENT_ID}>
+              <MemoryTimelineProvider>
+                <TimelineProbe />
+                <MemorySidebar agentId={AGENT_ID} threadId={THREAD_ID} threads={threads} onDelete={vi.fn()} />
+              </MemoryTimelineProvider>
+            </WorkingMemoryProvider>
+          </ThreadInputProvider>
+        </LinkComponentProvider>
+      </QueryClientProvider>
+    </MastraReactProvider>,
   );
 }
 
@@ -170,25 +166,23 @@ function renderSidebarWithOM(threads: StorageThreadType[]) {
   });
 
   return render(
-    <MemoryRouter>
-      <MastraReactProvider baseUrl={BASE_URL}>
-        <QueryClientProvider client={queryClient}>
-          <LinkComponentProvider Link={StubLink} navigate={() => {}} paths={paths}>
-            <ThreadInputProvider>
-              <WorkingMemoryProvider agentId={AGENT_ID} threadId={THREAD_ID} resourceId={AGENT_ID}>
-                <ObservationalMemoryProvider>
-                  <MemoryTimelineProvider>
-                    <SignalProbe />
-                    <TimelineProbe />
-                    <MemorySidebar agentId={AGENT_ID} threadId={THREAD_ID} threads={threads} onDelete={vi.fn()} />
-                  </MemoryTimelineProvider>
-                </ObservationalMemoryProvider>
-              </WorkingMemoryProvider>
-            </ThreadInputProvider>
-          </LinkComponentProvider>
-        </QueryClientProvider>
-      </MastraReactProvider>
-    </MemoryRouter>,
+    <MastraReactProvider baseUrl={BASE_URL}>
+      <QueryClientProvider client={queryClient}>
+        <LinkComponentProvider Link={StubLink} navigate={() => {}} paths={paths}>
+          <ThreadInputProvider>
+            <WorkingMemoryProvider agentId={AGENT_ID} threadId={THREAD_ID} resourceId={AGENT_ID}>
+              <ObservationalMemoryProvider>
+                <MemoryTimelineProvider>
+                  <SignalProbe />
+                  <TimelineProbe />
+                  <MemorySidebar agentId={AGENT_ID} threadId={THREAD_ID} threads={threads} onDelete={vi.fn()} />
+                </MemoryTimelineProvider>
+              </ObservationalMemoryProvider>
+            </WorkingMemoryProvider>
+          </ThreadInputProvider>
+        </LinkComponentProvider>
+      </QueryClientProvider>
+    </MastraReactProvider>,
   );
 }
 
@@ -219,8 +213,7 @@ describe('MemorySidebar', () => {
     expect(newChat).not.toBeNull();
     expect(await screen.findByText('My first chat')).not.toBeNull();
 
-    // A tab bar lets users switch between Chats and Compare; the memory card is
-    // still the entry point to the memory view.
+    // No header row or tabs: a top card is the entry point to the memory view.
     const card = screen.getByTestId('memory-sidebar-card');
     expect(card.textContent).toMatch(/memory/i);
     expect(card.getAttribute('aria-pressed')).toBe('false');
@@ -230,8 +223,7 @@ describe('MemorySidebar', () => {
     expect(card.closest('[data-testid="memory-sidebar-overlay"]')?.className).toContain('rounded-xl');
     expect(card.className).toContain('bg-transparent');
     expect(screen.getByTestId('memory-config-badges')).not.toBeNull();
-    expect(screen.getByRole('tab', { name: 'Chats' })).not.toBeNull();
-    expect(screen.getByRole('tab', { name: 'Compare' })).not.toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Threads' })).toBeNull();
 
     // The sidebar is still a single standalone block (rounded + bordered) with no nested container.
@@ -500,8 +492,7 @@ describe('MemorySidebar', () => {
   });
 
   it('restores the persisted Memory view on mount', async () => {
-    sessionStorage.setItem('agent-memory-sidebar-tab-v2', 'threads');
-    sessionStorage.setItem('agent-memory-sidebar-tab-v2-overlay', 'true');
+    sessionStorage.setItem('agent-memory-sidebar-tab-v2', 'memory');
 
     renderSidebar([thread({ id: THREAD_ID, title: 'My first chat' })]);
 
@@ -515,55 +506,5 @@ describe('MemorySidebar', () => {
 
     // Falls back to the thread list instead of an unknown view value.
     expect(await screen.findByText('New Chat')).not.toBeNull();
-  });
-
-  it('shows an empty compare state with a CTA when the Compare tab is active', async () => {
-    renderSidebar([thread({ id: THREAD_ID, title: 'My first chat' })]);
-
-    await screen.findByText('New Chat');
-    fireEvent.click(screen.getByRole('tab', { name: 'Compare' }));
-
-    expect(await screen.findByText('No compare sessions yet')).not.toBeNull();
-    const cta = screen.getByRole('link', { name: 'Start comparing' });
-    expect(cta.getAttribute('href')).toBe(`/agents/${AGENT_ID}/chat/new?mode=compare`);
-  });
-
-  it('lists compare sessions and links to compare mode', async () => {
-    const sessionId = 'compare-session-1';
-    server.use(
-      http.get(`${BASE_URL}/api/memory/threads`, () =>
-        HttpResponse.json({
-          threads: [
-            {
-              id: 'thread-col-0',
-              resourceId: AGENT_ID,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-              metadata: { compareSessionId: sessionId, compareColumnIndex: 0, compareModel: 'gpt-4o' },
-            },
-            {
-              id: 'thread-col-1',
-              resourceId: AGENT_ID,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-              metadata: {
-                compareSessionId: sessionId,
-                compareColumnIndex: 1,
-                compareModel: 'claude-sonnet-4-20250514',
-              },
-            },
-          ],
-        }),
-      ),
-    );
-
-    renderSidebar([thread({ id: THREAD_ID, title: 'My first chat' })]);
-
-    await screen.findByText('New Chat');
-    fireEvent.click(screen.getByRole('tab', { name: 'Compare' }));
-
-    const sessionLink = await screen.findByRole('link', { name: /gpt-4o vs claude-sonnet-4-20250514/i });
-    expect(sessionLink.getAttribute('href')).toBe(`/agents/${AGENT_ID}/chat/new?mode=compare&session=${sessionId}`);
-    expect(screen.getByText('2 models')).not.toBeNull();
   });
 });

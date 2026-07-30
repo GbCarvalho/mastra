@@ -3,7 +3,6 @@ import { Skeleton } from '@mastra/playground-ui/components/Skeleton';
 import { cn } from '@mastra/playground-ui/utils/cn';
 import { ExternalLink, GitFork } from 'lucide-react';
 import { useCallback } from 'react';
-import { useSearchParams } from 'react-router';
 import { AgentObservationalMemory } from './agent-observational-memory';
 import { AgentWorkingMemory } from './agent-working-memory';
 import { useThreadInput } from '@/domains/conversation';
@@ -33,8 +32,6 @@ function getRecentMessagesDescription(lastMessages: number | false | undefined):
 }
 
 export function AgentMemory({ agentId, threadId, memoryType }: AgentMemoryProps) {
-  const [searchParams] = useSearchParams();
-  const isCompareMode = searchParams.get('mode') === 'compare';
   const isGatewayMemory = memoryType === 'gateway';
   const { threadInput: chatInputValue } = useThreadInput(threadId);
 
@@ -122,15 +119,9 @@ export function AgentMemory({ agentId, threadId, memoryType }: AgentMemoryProps)
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-medium text-neutral5">Clone Thread</h3>
-              <p className="text-xs text-neutral3 mt-1">
-                {isCompareMode ? 'Not available in compare mode' : 'Create a copy of this conversation'}
-              </p>
+              <p className="text-xs text-neutral3 mt-1">Create a copy of this conversation</p>
             </div>
-            <Button
-              onClick={handleCloneThread}
-              disabled={isCloning || isCompareMode}
-              tooltip={isCompareMode ? 'Not available in compare mode' : undefined}
-            >
+            <Button onClick={handleCloneThread} disabled={isCloning}>
               <GitFork className="w-4 h-4 mr-2" />
               {isCloning ? 'Cloning...' : 'Clone'}
             </Button>

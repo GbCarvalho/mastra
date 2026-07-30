@@ -1,3 +1,4 @@
+import { v4 as uuid } from '@lukeed/uuid';
 import type { CoreUserMessage } from '@mastra/core/llm';
 import { Button } from '@mastra/playground-ui/components/Button';
 import { ButtonsGroup } from '@mastra/playground-ui/components/ButtonsGroup';
@@ -8,32 +9,24 @@ import {
   ComposerBox,
   ComposerInput,
 } from '@mastra/playground-ui/components/Composer';
-import { useCopyToClipboard } from '@mastra/playground-ui/hooks/use-copy-to-clipboard';
-import { ArrowUp, CircleStop, Link as LinkIcon, Plus } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUp, CircleStop, Plus } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
 
 import { CompareColumn } from './compare-column';
 import type { ColumnHandlers } from './compare-send-collector';
 import { MAX_COLUMNS } from './types';
-import { ComposerModelSettings } from '@/domains/agents/components/composer-model-settings';
 import { ComposerModelWarning } from '@/domains/agents/components/composer-model-switcher';
 import { usePermissions } from '@/domains/auth/hooks/use-permissions';
 import { AttachFilePopover } from '@/lib/ai-ui/attachments/attach-file-popover';
 import { ComposerAttachments as ChatComposerAttachments } from '@/lib/ai-ui/attachments/attachment';
 import { ComposerAttachmentsProvider, useComposerAttachments } from '@/lib/ai-ui/attachments/composer-attachments';
 
-type ColumnState = { threadId: string; provider: string; model: string };
-
 interface AgentCompareViewProps {
   agentId: string;
-  agentName?: string;
-  modelVersion?: string;
-  sessionId: string;
-  threadIds?: string[];
-  memory: boolean;
-  supportsMemory?: boolean;
   onLeaveCompare: () => void;
 }
+
+type ColumnState = { threadId: string; provider: string; model: string };
 
 function SharedComposer({
   agentId,
@@ -106,10 +99,6 @@ function SharedComposer({
           />
           {agentId && <ComposerModelWarning />}
           <ComposerActions>
-            <div className="flex items-center gap-1.5 shrink-0 max-w-full">
-              <ComposerModelSettings agentId={agentId} />
-            </div>
-
             <div className="flex shrink-0 items-center gap-1.5">
               <ButtonsGroup spacing="close">{canExecuteAgent && <AttachFilePopover />}</ButtonsGroup>
               <div className="flex items-center gap-1.5">
@@ -137,62 +126,19 @@ function SharedComposer({
   );
 }
 
-export function AgentCompareView({
-  agentId,
-  agentName,
-  modelVersion,
-  sessionId,
-  threadIds,
-  memory,
-  supportsMemory = false,
-  onLeaveCompare,
-}: AgentCompareViewProps) {
+export function AgentCompareView({ agentId, onLeaveCompare }: AgentCompareViewProps) {
   const [columns, setColumns] = useState<ColumnState[]>(() =>
-    Array.from({ length: threadIds?.length ? Math.max(threadIds.length, 2) : 2 }, (_, i) => ({
-      threadId: threadIds?.[i] ?? `${sessionId}-${i}`,
-      provider: '',
-      model: '',
-    })),
+    Array.from({ length: 2 }, () => ({ threadId: uuid(), provider: '', model: '' })),
   );
   const [runningColumns, setRunningColumns] = useState<Set<string>>(new Set());
 
   const handlersRef = useRef<Map<string, ColumnHandlers>>(new Map());
-
-  // When stored threadIds arrive async, sync column threadIds and expand to match
-  useEffect(() => {
-    if (!threadIds?.length) return;
-    setColumns(prev => {
-      const next = prev.map((col, i) =>
-        i < threadIds.length && col.threadId !== threadIds[i] ? { ...col, threadId: threadIds[i] } : col,
-      );
-      for (let i = prev.length; i < threadIds.length; i++) {
-        next.push({ threadId: threadIds[i], provider: '', model: '' });
-      }
-      return next;
-    });
-  }, [threadIds]);
 
   const allColumnsHaveModel = columns.length > 0 && columns.every(c => c.provider && c.model);
 
   const handleModelChange = useCallback((index: number, provider: string, model: string) => {
     setColumns(prev => prev.map((col, i) => (i === index ? { ...col, provider, model } : col)));
   }, []);
-
-  // Share URL includes all thread IDs
-  const basePath = (window.MASTRA_STUDIO_BASE_PATH ?? '').replace(/\/$/, '');
-  const shareUrl = useMemo(() => {
-    const params = new URLSearchParams({ mode: 'compare', session: sessionId });
-    const threadIdsList = columns.map(c => c.threadId);
-    if (threadIdsList.length) {
-      params.set('threads', threadIdsList.join(','));
-    }
-    return `${window.location.origin}${basePath}/agents/${encodeURIComponent(agentId)}/chat/new?${params.toString()}`;
-  }, [agentId, sessionId, columns, basePath]);
-
-  const { handleCopy, isCopied } = useCopyToClipboard({
-    text: shareUrl,
-    copyMessage: 'Comparison URL copied to clipboard!',
-  });
 
   const registerHandler = useCallback((columnId: string, handlers: ColumnHandlers | null) => {
     if (handlers) {
@@ -237,9 +183,9 @@ export function AgentCompareView({
           break;
         }
       }
-      return [...prev, { threadId: `${sessionId}-${prev.length}`, provider: defaultProvider, model: '' }];
+      return [...prev, { threadId: uuid(), provider: defaultProvider, model: '' }];
     });
-  }, [sessionId]);
+  }, []);
 
   const removeColumn = useCallback(
     (index: number) => {
@@ -264,21 +210,16 @@ export function AgentCompareView({
         >
           {columns.map((col, index) => (
             <div
-              key={`col-${index}`}
+              key={col.threadId}
               className="compare-column-enter h-full min-h-0"
               style={{ animationDelay: `${index * 80}ms` }}
             >
               <CompareColumn
                 threadId={col.threadId}
                 agentId={agentId}
-                agentName={agentName}
-                modelVersion={modelVersion}
                 columnIndex={index}
-                sessionId={sessionId}
                 defaultProvider={col.provider}
                 defaultModel={col.model}
-                supportsMemory={supportsMemory}
-                memory={memory}
                 onModelChange={handleModelChange}
                 onRegister={registerHandler}
                 onRunningChange={handleRunningChange}
@@ -292,15 +233,6 @@ export function AgentCompareView({
           className="flex items-center justify-end gap-2 px-3 py-1.5 border-y border-border1 shrink-0 compare-controls-enter"
           data-testid="compare-controls-bar"
         >
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={handleCopy}
-            tooltip="Copy comparison URL with all threads"
-            data-testid="compare-share-button"
-          >
-            {isCopied ? <span className="text-ui-xs text-neutral6">Copied!</span> : <LinkIcon className="h-4 w-4" />}
-          </Button>
           <Button
             variant="ghost"
             size="icon-sm"
