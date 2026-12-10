@@ -2475,17 +2475,16 @@ export class LibSQLKnowledgePages implements KnowledgePageStore {
     );
 
     const sum = (term: (i: number) => string) => words.map((_, i) => term(i)).join(' + ');
-    const pageScore = sum(i => `(CASE WHEN ${pageHas(i)} THEN ? ELSE 0 END)`);
-    const pageScoreArgs = globs.flatMap((patterns, i) => [...patterns, ...patterns, ...patterns, weights[i]!]);
+    // A matched word's field points, times `scale`: 1 for the points, its weight for the score.
+    const pageField = (i: number, scale: number) =>
+      `(CASE WHEN ${field('p.name', i)} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.name * scale} WHEN ${field('p.description', i)} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.description * scale} WHEN ${field('p.body', i)} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.body * scale} ELSE 0 END)`;
+    const pageScore = sum(i => pageField(i, weights[i]!));
     const pageMatched = sum(i => `(CASE WHEN ${pageHas(i)} THEN 1 ELSE 0 END)`);
-    const pagePoints = sum(
-      i =>
-        `(CASE WHEN ${field('p.name', i)} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.name} WHEN ${field('p.description', i)} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.description} WHEN ${field('p.body', i)} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.body} ELSE 0 END)`,
-    );
+    const pagePoints = sum(i => pageField(i, 1));
     const pageRows = await this.#query(
       this.#read,
       `SELECT * FROM (SELECT p.*, CASE WHEN instr(p.canonicalName, ?) > 0 THEN 0 ELSE 1 END AS searchTier, (${pageScore}) AS searchScore, (${pageMatched}) AS searchMatched, (${pagePoints}) AS searchPoints ${pagesFrom}) WHERE searchMatched > 0 ORDER BY searchTier, searchScore DESC, searchMatched DESC, searchPoints DESC, updatedAt DESC, id ASC LIMIT ?`,
-      [phrase, ...pageScoreArgs, ...triple, ...triple, ...readable.args, ...scopeArgs, limit],
+      [phrase, ...triple, ...triple, ...triple, ...readable.args, ...scopeArgs, limit],
     );
     const noteScore = sum(i => `(CASE WHEN ${noteHas(i)} THEN ? ELSE 0 END)`);
     const noteScoreArgs = globs.flatMap((patterns, i) => [...patterns, weights[i]!]);

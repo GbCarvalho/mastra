@@ -63,7 +63,7 @@ The query is split into words, and quote marks are ignored. Each word matches ca
 Keyword results are ranked in this order:
 
 1. Pages whose name contains the whole query.
-1. Other pages and notes together, in one list. Each query word counts more the fewer readable pages and notes contain it. A result's score is the sum of the counts of the words it contains. So two common words can outrank one rare word. Ties go to more query words matched, then where the words are (name over description, description over body; a note counts as body), then most recently updated, then pages before notes, then ID.
+1. Other pages and notes together, in one list. Each query word counts more the fewer readable pages and notes contain it, times 3 when it is in the page's name, else 2 in its description, else 1 in its body (a note counts as body). A result's score is the sum of the counts of the words it contains. So one rare word in a name can outrank the same word plus a common one in a body, and two common words can outrank one rare word. Ties go to more query words matched, then where the words are, then most recently updated, then pages before notes, then ID.
 
 Access checks and `scope` filter results before ranking. `limit` applies after it. With `vector` and `embedder` on the Knowledge instance, keyword and semantic results are merged by rank, so this order no longer holds.
 

@@ -1616,17 +1616,16 @@ export class MySQLKnowledgePages implements KnowledgePageStore {
     );
 
     const sum = (term: (i: number) => string) => words.map((_, i) => term(i)).join(' + ');
-    const pageScore = sum(() => `(CASE WHEN ${pageHas()} THEN ? ELSE 0 END)`);
-    const pageScoreArgs = likes.flatMap((like, i) => [like, like, like, weights[i]!]);
+    // A matched word's field points, times `scale`: 1 for the points, its weight for the score.
+    const pageField = (scale: number) =>
+      `(CASE WHEN ${field('p.name')} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.name * scale} WHEN ${field('p.description')} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.description * scale} WHEN ${field('p.body')} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.body * scale} ELSE 0 END)`;
+    const pageScore = sum(i => pageField(weights[i]!));
     const pageMatched = sum(() => `(CASE WHEN ${pageHas()} THEN 1 ELSE 0 END)`);
-    const pagePoints = sum(
-      () =>
-        `(CASE WHEN ${field('p.name')} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.name} WHEN ${field('p.description')} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.description} WHEN ${field('p.body')} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.body} ELSE 0 END)`,
-    );
+    const pagePoints = sum(() => pageField(1));
     const pageRows = await this.#query(
       this.#read,
       `SELECT * FROM (SELECT p.*, CASE WHEN LOCATE(?, p.canonicalName) > 0 THEN 0 ELSE 1 END AS searchTier, (${pageScore}) AS searchScore, (${pageMatched}) AS searchMatched, (${pagePoints}) AS searchPoints ${pagesFrom}) ranked WHERE searchMatched > 0 ORDER BY searchTier, searchScore DESC, searchMatched DESC, searchPoints DESC, updatedAt DESC, id ASC LIMIT ?`,
-      [phrase, ...pageScoreArgs, ...triple, ...triple, ...readable.args, ...scopeArgs, limit],
+      [phrase, ...triple, ...triple, ...triple, ...readable.args, ...scopeArgs, limit],
     );
     const noteScore = sum(() => `(CASE WHEN ${noteHas()} THEN ? ELSE 0 END)`);
     const noteScoreArgs = likes.flatMap((like, i) => [like, weights[i]!]);

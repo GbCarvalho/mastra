@@ -423,8 +423,10 @@ export function knowledgeSearchWords(query: string): string[] {
 
 /**
  * Points one matched search word earns on a page, by the best field it appears in: name, then
- * description, then body; a note's text counts like a body. They break ties between hits with the
- * same {@link knowledgeSearchTermWeights} score and word count.
+ * description, then body; a note's text counts like a body. Each matched word's
+ * {@link knowledgeSearchTermWeights} weight is multiplied by its points to make the hit's score, so a
+ * rare word in a page's name outranks the same word in a long body; the points also break ties
+ * between hits with the same score and word count.
  */
 export const KNOWLEDGE_SEARCH_WEIGHTS = { name: 3, description: 2, body: 1 } as const;
 
@@ -443,7 +445,10 @@ export function knowledgeSearchTermWeights(df: readonly number[], total: number)
 export interface KnowledgeSearchRank {
   /** 0 for a page whose canonical name contains the whole query, else 1 (always 1 for a note). */
   tier: number;
-  /** Sum of the matched words' {@link knowledgeSearchTermWeights}. */
+  /**
+   * Sum of the matched words' {@link knowledgeSearchTermWeights}, each times its
+   * {@link KNOWLEDGE_SEARCH_WEIGHTS} points by field (a note's words count as body).
+   */
   score: number;
   /** How many query words matched. */
   matched: number;
@@ -470,7 +475,7 @@ function compareCodePoints(a: string, b: string): number {
 
 /**
  * Keyword-search order, the same for pages and notes so they share one list: whole query in the name
- * first, then highest score (rarer words count more), then most words matched, then most points, then
+ * first, then highest score (rarer words, and words in the name or description, count more), then most words matched, then most points, then
  * newest, then pages before notes, then id in code point order.
  */
 export function compareKnowledgeSearchHits(a: KnowledgeSearchRank, b: KnowledgeSearchRank): number {

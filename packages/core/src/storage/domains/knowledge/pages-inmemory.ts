@@ -1199,7 +1199,7 @@ export class InMemoryKnowledgePageStore implements KnowledgePageStore {
               : 0;
         if (!field) return;
         matched++;
-        score += weights[w]!;
+        score += weights[w]! * field;
         points += field;
       });
       if (!matched) return;
