@@ -2120,6 +2120,40 @@ export function createKnowledgePageStoreTests(createStore: () => Promise<Knowled
         expect(await ids('alpha')).toEqual([rareInName.id, rareInBody.id]);
       });
 
+      it('weights a word in the description twice its weight in a body, so it beats the same word plus a common one there', async () => {
+        const acme = await scope('org:acme', ORG);
+        const r = read(['org:acme']);
+        // Of 5 pages, valkey is on 2 (weight 875) and backend on 4 (weight 288). The description page scores
+        // 2 × 875 = 1750; the body page 875 + 288 = 1163, though it matches more words.
+        const inDescription = await page(acme.id, 'Cache guide', { description: 'Using Valkey' });
+        const inBody = await page(acme.id, 'Deploy notes', { body: 'Valkey as the backend.' });
+        for (let i = 0; i < 3; i++) await page(acme.id, `Backend ${i}`);
+        const hits = await store.searchPages({ query: 'valkey backend', read: r });
+        expect(hits.slice(0, 2).map(hit => (hit.type === 'page' ? hit.page.id : hit.note.id))).toEqual([
+          inDescription.id,
+          inBody.id,
+        ]);
+      });
+
+      it('counts a matched word once, in the best field it appears in, however many fields hold it', async () => {
+        const acme = await scope('org:acme', ORG);
+        const r = read(['org:acme']);
+        // Of 6 pages, alpha is on 3 (weight 693) and beta on 4 (weight 442). Alpha in the name counts 3 × 693 =
+        // 2079 whether or not the body repeats it: below the page adding beta (2079 + 442 = 2521), above alpha
+        // in a description (2 × 693 = 1386), which is above beta in a name (3 × 442 = 1326). Adding up every
+        // field would score the name-and-body page 4 × 693 = 2772; taking its body would score it 693.
+        const inNameAndBody = await page(acme.id, 'Alpha setup', { body: 'More on alpha.' });
+        const plusCommonWord = await page(acme.id, 'Alpha tips', { body: 'Beta tricks.' });
+        const inDescription = await page(acme.id, 'Gamma', { description: 'Alpha notes' });
+        for (let i = 0; i < 3; i++) await page(acme.id, `Beta ${i}`);
+        const hits = await store.searchPages({ query: 'alpha beta', read: r });
+        expect(hits.slice(0, 3).map(hit => (hit.type === 'page' ? hit.page.id : hit.note.id))).toEqual([
+          plusCommonWord.id,
+          inNameAndBody.id,
+          inDescription.id,
+        ]);
+      });
+
       it('ranks notes together with pages, so a note matching a rare word takes a slot ahead of weaker pages (r506)', async () => {
         const acme = await scope('org:acme', ORG);
         const r = read(['org:acme']);
@@ -2196,7 +2230,7 @@ export function createKnowledgePageStoreTests(createStore: () => Promise<Knowled
         expect(hits.map(hit => (hit.type === 'note' ? hit.note.id : hit.page.id))).toEqual([kept.id]);
       });
 
-      it('matches any query word, ranking phrase-in-name, then pages and notes together by rarity times field weight, then words matched', async () => {
+      it('matches any query word, ranking phrase-in-name, then pages and notes together by field-weighted score, then words matched', async () => {
         const acme = await scope('org:acme', ORG);
         await scope('org:refund', ORG);
         const pause = () => new Promise(resolve => setTimeout(resolve, 15));
@@ -2231,9 +2265,10 @@ export function createKnowledgePageStoreTests(createStore: () => Promise<Knowled
 
         // Any word matches. The phrase in the name first; then pages and notes in one list (r506), by the score:
         // each matched word's rarity times its field points (3 in the name, else 2 in the description, else 1
-        // in the body or a note), then most words, then points, newest first on ties. 'Refund window' matches
-        // on "refund" alone, but in its name (3 × refund) it outranks both words in a body or note
-        // (refund + approval); scope pages (org:refund) never hit.
+        // in the body or a note), then most words, then points, newest first on ties. Both words are on 6 of
+        // the 8 pages and notes, so they weigh the same and only the fields decide: 'Refund window' matches on
+        // "refund" alone, but in its name (3 × 325 = 975) it outranks both words in a body or note
+        // (2 × 325 = 650). Rarity is covered by the tests above. Scope pages (org:refund) never hit.
         expect((await store.searchPages({ query: '  refund   APPROVAL ', read: r })).map(label)).toEqual([
           `page:${phrase.name}`,
           `page:${scattered.name}`,
