@@ -2104,6 +2104,22 @@ export function createKnowledgePageStoreTests(createStore: () => Promise<Knowled
         );
       });
 
+      it('weights each matched word by the field it matches in, so a rare word in the name beats it in a body', async () => {
+        const acme = await scope('org:acme', ORG);
+        const r = read(['org:acme']);
+        const pause = () => new Promise(resolve => setTimeout(resolve, 15));
+        // Both pages match both words, and the body page is newer: summing rarity alone ties them on score,
+        // words matched and points, which would put the body page first.
+        const rareInName = await page(acme.id, 'Rare alpha', { body: 'Common beta' });
+        await pause();
+        const rareInBody = await page(acme.id, 'Common beta', { body: 'Rare alpha' });
+        for (let i = 0; i < 3; i++) await page(acme.id, `Beta notes ${i}`);
+        const ids = async (query: string) =>
+          (await store.searchPages({ query, read: r })).flatMap(hit => (hit.type === 'page' ? [hit.page.id] : []));
+        expect((await ids('alpha beta')).slice(0, 2)).toEqual([rareInName.id, rareInBody.id]);
+        expect(await ids('alpha')).toEqual([rareInName.id, rareInBody.id]);
+      });
+
       it('ranks notes together with pages, so a note matching a rare word takes a slot ahead of weaker pages (r506)', async () => {
         const acme = await scope('org:acme', ORG);
         const r = read(['org:acme']);
@@ -2180,7 +2196,7 @@ export function createKnowledgePageStoreTests(createStore: () => Promise<Knowled
         expect(hits.map(hit => (hit.type === 'note' ? hit.note.id : hit.page.id))).toEqual([kept.id]);
       });
 
-      it('matches any query word, ranking phrase-in-name, then pages and notes together by rarity, words matched and field weight', async () => {
+      it('matches any query word, ranking phrase-in-name, then pages and notes together by rarity times field weight, then words matched', async () => {
         const acme = await scope('org:acme', ORG);
         await scope('org:refund', ORG);
         const pause = () => new Promise(resolve => setTimeout(resolve, 15));
@@ -2213,18 +2229,18 @@ export function createKnowledgePageStoreTests(createStore: () => Promise<Knowled
         const label = (hit: Awaited<ReturnType<typeof store.searchPages>>[number]) =>
           hit.type === 'page' ? `page:${hit.page.name}` : `note:${hit.note.text}`;
 
-        // Any word matches. The phrase in the name first; then pages and notes in one list (r506), by the
-        // rarity-weighted score of the words matched, then most words, then points (a matched word earns 3 in
-        // the name, else 2 in the description, else 1 in the body or a note), newest first on ties. So both
-        // words in a body or note beat one word in a name. 'Refund window' matches on "refund" alone; scope
-        // pages (org:refund) never hit.
+        // Any word matches. The phrase in the name first; then pages and notes in one list (r506), by the score:
+        // each matched word's rarity times its field points (3 in the name, else 2 in the description, else 1
+        // in the body or a note), then most words, then points, newest first on ties. 'Refund window' matches
+        // on "refund" alone, but in its name (3 × refund) it outranks both words in a body or note
+        // (refund + approval); scope pages (org:refund) never hit.
         expect((await store.searchPages({ query: '  refund   APPROVAL ', read: r })).map(label)).toEqual([
           `page:${phrase.name}`,
           `page:${scattered.name}`,
           `page:${acrossFields.name}`,
+          `page:${nameOnly.name}`,
           `note:${noteBoth.text}`,
           `page:${inBody.name}`,
-          `page:${nameOnly.name}`,
           'note:Approval is logged.',
         ]);
         expect((await store.searchPages({ query: 'refund approval', read: r, limit: 2 })).map(label)).toEqual([
@@ -2249,7 +2265,7 @@ export function createKnowledgePageStoreTests(createStore: () => Promise<Knowled
         ]);
       });
 
-      it('ranks by rarity of the words matched, then words matched, field weight and recency, and never returns pages that match no word', async () => {
+      it('ranks by rarity of the words matched times field weight, then words matched, points and recency, and never returns pages that match no word', async () => {
         const acme = await scope('org:acme', ORG);
         const pause = () => new Promise(resolve => setTimeout(resolve, 15));
         const inName = await page(acme.id, 'Zebra care');
@@ -2267,14 +2283,15 @@ export function createKnowledgePageStoreTests(createStore: () => Promise<Knowled
         // Compatibility (r397): a body-only hit carries the page body, which knowledge_search snippets are cut from.
         const giraffeHit = (await store.searchPages({ query: 'grazes', read: r })).find(hit => hit.type === 'page');
         expect(giraffeHit?.page.body).toBe('A giraffe grazes.');
-        // Rarer words count more (r506), then words matched, then points, then newest. Safari matches both
-        // zebra and giraffe. Giraffe is on 2 of 5 pages and zebra on 3, so Savanna (giraffe in the body) beats
-        // Zebra care (zebra in the name); then Zebra care's 3 points beat Stripes' 2.
+        // Rarer words count more (r506), times the field they match in (name 3, description 2, body 1), then
+        // words matched, then points, then newest. Giraffe is on 2 of 5 pages and zebra on 3 (weights 875 and
+        // 539), so Zebra care (3 × zebra = 1617) beats Safari (zebra + giraffe in the body = 1414), which beats
+        // Stripes (2 × zebra = 1078) and Savanna (giraffe in the body = 875).
         expect((await store.searchPages({ query: 'zebra giraffe lion', read: r })).map(label)).toEqual([
-          bothInBody.name,
-          oneInBody.name,
           inName.name,
+          bothInBody.name,
           inDescription.name,
+          oneInBody.name,
         ]);
         // Same word count: name beats description beats body, though the body page is newer.
         expect((await store.searchPages({ query: 'zebra', read: r })).map(label)).toEqual([

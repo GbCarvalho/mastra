@@ -2673,15 +2673,17 @@ export class PgKnowledgePages implements KnowledgePageStore {
     {
       const { params, patterns, has, from } = pageSource();
       const phrasePattern = params.add(`%${escapeLike(phrase)}%`);
-      const points = patterns
-        .map(
-          pattern =>
-            `(CASE WHEN ${foldedColumn('p."name"')} ~ ${pattern} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.name} WHEN ${foldedColumn('p."description"')} ~ ${pattern} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.description} WHEN ${foldedColumn('p."body"')} ~ ${pattern} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.body} ELSE 0 END)`,
-        )
-        .join(' + ');
+      // Each matched word's field points, times `scale(i)`: 1 for the points, its weight for the score.
+      const byField = (scale: (i: number) => number) =>
+        patterns
+          .map(
+            (pattern, i) =>
+              `(CASE WHEN ${foldedColumn('p."name"')} ~ ${pattern} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.name * scale(i)} WHEN ${foldedColumn('p."description"')} ~ ${pattern} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.description * scale(i)} WHEN ${foldedColumn('p."body"')} ~ ${pattern} THEN ${KNOWLEDGE_SEARCH_WEIGHTS.body * scale(i)} ELSE 0 END)`,
+          )
+          .join(' + ');
       const rows = await this.#rows(
         this.#client,
-        `SELECT * FROM (SELECT p.*, CASE WHEN p."canonicalName" LIKE ${phrasePattern} THEN 0 ELSE 1 END AS "searchTier", (${sum(has, i => `${params.add(weights[i]!)}::int`)}) AS "searchScore", (${sum(has, () => 1)}) AS "searchMatched", (${points}) AS "searchPoints" FROM ${from} AND (${has.join(' OR ')})) ranked ORDER BY "searchTier", "searchScore" DESC, "searchMatched" DESC, "searchPoints" DESC, "updatedAt" DESC, "id" COLLATE "C" ASC LIMIT ${limit}`,
+        `SELECT * FROM (SELECT p.*, CASE WHEN p."canonicalName" LIKE ${phrasePattern} THEN 0 ELSE 1 END AS "searchTier", (${byField(i => weights[i]!)}) AS "searchScore", (${sum(has, () => 1)}) AS "searchMatched", (${byField(() => 1)}) AS "searchPoints" FROM ${from} AND (${has.join(' OR ')})) ranked ORDER BY "searchTier", "searchScore" DESC, "searchMatched" DESC, "searchPoints" DESC, "updatedAt" DESC, "id" COLLATE "C" ASC LIMIT ${limit}`,
         params.values,
       );
       for (const row of rows) {

@@ -1785,6 +1785,17 @@ export class MongoKnowledgePages implements KnowledgePageStore {
       stat(pageStats, 'total') + stat(noteStats, 'total'),
     );
 
+    // A matched word's field points, times `scale`: 1 for the points, its weight for the score.
+    const byField = (word: string, scale: number) => ({
+      $switch: {
+        branches: [
+          { case: has('name', word), then: KNOWLEDGE_SEARCH_WEIGHTS.name * scale },
+          { case: has('description', word), then: KNOWLEDGE_SEARCH_WEIGHTS.description * scale },
+          { case: has('body', word), then: KNOWLEDGE_SEARCH_WEIGHTS.body * scale },
+        ],
+        default: 0,
+      },
+    });
     const rows = await pages
       .aggregate([
         {
@@ -1800,20 +1811,9 @@ export class MongoKnowledgePages implements KnowledgePageStore {
         {
           $addFields: {
             searchTier: { $cond: [{ $regexMatch: { input: '$canonicalName', regex: escapeRegex(phrase) } }, 0, 1] },
-            searchScore: { $add: words.map((word, i) => ({ $cond: [pageHas(word), weights[i], 0] })) },
+            searchScore: { $add: words.map((word, i) => byField(word, weights[i]!)) },
             searchMatched: { $add: words.map(word => ({ $cond: [pageHas(word), 1, 0] })) },
-            searchPoints: {
-              $add: words.map(word => ({
-                $switch: {
-                  branches: [
-                    { case: has('name', word), then: KNOWLEDGE_SEARCH_WEIGHTS.name },
-                    { case: has('description', word), then: KNOWLEDGE_SEARCH_WEIGHTS.description },
-                    { case: has('body', word), then: KNOWLEDGE_SEARCH_WEIGHTS.body },
-                  ],
-                  default: 0,
-                },
-              })),
-            },
+            searchPoints: { $add: words.map(word => byField(word, 1)) },
           },
         },
         { $sort: { searchTier: 1, searchScore: -1, searchMatched: -1, searchPoints: -1, updatedAt: -1, id: 1 } },
